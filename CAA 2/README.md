@@ -5,22 +5,15 @@ Jun 22, 2026
 - [Self-responsibility commitment](#self-responsibility-commitment)
 - [Exercise 1](#exercise-1)
 - [Exercise 2](#exercise-2)
-  - [Question 1: Optimal CI/CD
-    strategy](#question-1-optimal-cicd-strategy)
-  - [Question 2: Was this strategy
-    followed?](#question-2-was-this-strategy-followed)
+  - [Question 1](#question-1)
+  - [Question 2](#question-2)
 - [Exercise 3](#exercise-3)
-  - [Question 1: Drawbacks of language-specific
-    packaging](#question-1-drawbacks-of-language-specific-packaging)
-  - [Question 2: Optimal deployment pattern for massive
-    scaling](#question-2-optimal-deployment-pattern-for-massive-scaling)
+  - [Question 1](#question-1-1)
+  - [Question 2](#question-2-1)
 - [Exercise 4](#exercise-4)
-  - [Question 1: Test placement in pipeline
-    phases](#question-1-test-placement-in-pipeline-phases)
-  - [Question 2: Where to generate
-    executables](#question-2-where-to-generate-executables)
-  - [Question 3: Continuous Delivery vs Continuous
-    Deployment](#question-3-continuous-delivery-vs-continuous-deployment)
+  - [Question 1](#question-1-2)
+  - [Question 2](#question-2-2)
+  - [Question 3](#question-3)
 
 
 
@@ -98,7 +91,7 @@ pyramid is what makes the system safe to change.
 
 ## Exercise 2
 
-### Question 1: Optimal CI/CD strategy
+### Question 1
 
 The most suitable strategy for Photo&Film4You is trunk-based development
 combined with an independent deployment pipeline per microservice.
@@ -127,7 +120,7 @@ and docker-compose ensures that the environments across development,
 staging and production are consistent, and feature flags can decouple
 deployment from release if needed.
 
-### Question 2: Was this strategy followed?
+### Question 2
 
 No, I did not follow this strategy during the course. There was no CI
 pipeline at all, I compiled and tested manually with `mvn test` and
@@ -152,7 +145,7 @@ place.
 
 ## Exercise 3
 
-### Question 1: Drawbacks of language-specific packaging
+### Question 1
 
 One drawback is that the environment is not consistent across machines.
 In PR 2 the three microservices were deployed as Spring Boot fat JARs
@@ -184,7 +177,7 @@ a load balancer yourself. There is no built-in health checking or
 automatic restart either, so a crashed service just stays down until
 someeone notices.
 
-### Question 2: Optimal deployment pattern for massive scaling
+### Question 2
 
 I think it is pretty clear that the right pattern here is containerized
 deployment with Kubernetes as the orchestrator. The idea is to package
@@ -219,7 +212,7 @@ consistent.
 
 ## Exercise 4
 
-### Question 1: Test placement in pipeline phases
+### Question 1
 
 The five test levels from PR 3 map onto the pipeline phases following
 the principle that cheap fast tests should gate the earliest stages so
@@ -227,29 +220,34 @@ broken commits are discarded in seconds, while expensive slow tests only
 run on candidates that have already passed everything before them. The
 table below shows where each test type belongs:
 
-| Test type | Pipeline phase | Justification |
-|----|----|----|
-| Unit tests | Build | Fastest tests, run in milliseconds with no infrastructure. Catch logic errors immediately on every commit. |
-| Contract tests | Verification | Verify API agreements between services. Need the code compiled but not deployed. Catch cross-service breaking changes before creating the release candidate. |
-| Integration tests | Verification | Test adapters against real infrastructure like Testcontainers for PostgreSQL and EmbeddedKafka. Slower than unit tests but still run without deploying the full system. |
-| Component tests | Acceptance | Boot a single service with stubs for its dependencies. Validate functional requirements from the business perspective using Cucumber and Gherkin scenarios. |
-| E2E tests | Manual testing / UAT | Full platform with all services running. Slowest and most brittle. Run in the production-like environment and kept to a minimum. |
+Unit tests belong in the build phase. They are the fastest tests, they
+run in milliseconds with no infrastructure at all, so they should be the
+first thing that runs after every commit. If a unit test fails there is
+no point going any further.
 
-This ordering is basically the test pyramid turned on its side. Humble
-and Farley are very explicit in *Continuous Delivery* that the
-deployment pipeline should give fast feedback first, the commit stage
-should take minutes at most, and the heavier validations come later. If
-unit tests already fail there is no point spinning up Testcontainers or
-booting the full docker-compose stack. Each phase acts as a filter, only
-artifacts that pass the cheaper checks get promoted to the more
-expensive ones, which saves time and infrastructure costs. In
-Photo&Film4You terms, the Pact contract tests between Course and
-Microcredential belong in the verification phase because they need the
-provider compiled but do not require a running deployment, while the
-component tests that boot a full Spring context with WireMock stubs
-belong in acceptance where funtional requirements are validated.
+Contract tests and integration tests both belong in the verification
+phase. The Pact contracts between Course and Microcredential need the
+code compiled but not actually deployed, they just verify that both
+sides agree on API shapes. Integration tests like the ones that use
+Testcontainers for PostgreSQL or EmbeddedKafka are slower than unit
+tests but still do not reqire a full running system, so they fit in this
+phase too. If either of these fail the release candidate should not be
+created.
 
-### Question 2: Where to generate executables
+Component tests belong in the acceptance phase. These boot a single
+service with stubs for its dependencies, like WireMock for the User
+service, and validate funtional requirements from the business
+perspective. Cucumber and Gherkin scenarios make them read in business
+terms rather than code terms, which is why they sit in the phase that
+validates what the customer actually asked for.
+
+E2E tests belong in the manual testing and UAT phase. They need the full
+platform running with all three services plus Kafka and PostgreSQL,
+which makes them the slowest and most brittle. I would keep them to a
+bare minimum and only run them in the production-like environment,
+exactly as Richardson warns about in chapters 9 and 10.
+
+### Question 2
 
 The executables should be generated once, in the build phase. The fat
 JARs or Docker images that come out of `mvn package` in phase 1 are the
@@ -270,7 +268,7 @@ pipeline is that a single artifact is promoted through stages, each
 phase adds confidence that this specific binary is safe to release, and
 rebuilding it throws that confidence away.
 
-### Question 3: Continuous Delivery vs Continuous Deployment
+### Question 3
 
 The difference between Continuous Delivery and Continuous Deployment is
 the manual gate. In the current setup with Continuous Delivery, phase 5
